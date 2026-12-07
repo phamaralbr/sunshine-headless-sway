@@ -2,10 +2,11 @@
 
 > **About this fork**: Upstream ([`daaaaan/sunshine-headless-sway`](https://github.com/daaaaan/sunshine-headless-sway)) had a few quirks on my Arch + GNOME setup: Moonlight clicks moved the host cursor, Sunshine hijacked desktop audio.
 > 
-> This fork fixes those issues:
+> This fork fixes those issues and makes the headless desktop easier to use:
 > - **True input isolation**: Client clicks and touchscreen taps stay inside the stream—your host cursor won't budge.
-> - **Clean audio isolation**: Game sound goes to your stream, while your desktop audio stays on your speakers.
-> - **Heroic & Steam support**: Adds Heroic Games Launcher (Epic, GOG) and cleans up games, Wine processes, and windows on exit.
+> - **Clean audio isolation**: Game sound goes to your stream, while your desktop audio stays on your speakers—even if you quickly reconnect or stream for hours.
+> - **Heroic & Steam support**: Adds Heroic Games Launcher (Epic, GOG) and cleanly closes only streamed games and Wine processes on exit without touching anything on your main desktop, then resets the stream resolution back to 1080p60.
+> - **Friendly headless desktop**: Adds a top bar (Waybar), an app grid (`nwg-drawer`), and floating windows by default so you can easily navigate from a phone, tablet, or controller without needing `Super`/`Shift`/`Fn` keys.
 
 > **DISCLAIMER**: This is provided as-is with absolutely no warranty or guarantee. Use at your own risk.
 
@@ -28,6 +29,7 @@ This setup runs a separate headless Wayland compositor (Sway) dedicated to game 
 
 - **OS**: Linux with systemd user services (Arch Linux / CachyOS, Ubuntu/Debian, Fedora)
 - **Packages**: `sway`, `swaybg`, `pipewire`, `wireplumber`, `xdg-desktop-portal-wlr`, `gcc`
+- **Desktop UI (optional, recommended)**: `waybar`, `nwg-drawer`, `foot`
 - **User Groups**: User must be a member of the `input` group
 - **Sunshine**: [LizardByte Sunshine](https://github.com/LizardByte/Sunshine/releases)
 - **Client**: [Moonlight](https://moonlight-stream.org/) on any device
@@ -35,7 +37,7 @@ This setup runs a separate headless Wayland compositor (Sway) dedicated to game 
 ## Quick install
 
 ```bash
-git clone https://github.com/daaaaan/sunshine-headless-sway.git
+git clone https://github.com/phamaralbr/sunshine-headless-sway.git
 cd sunshine-headless-sway
 ./install.sh
 ```
@@ -46,7 +48,8 @@ The install script will:
 - Compile the `libseat-seat1.so` shim into `~/.local/lib/`
 - Create a capability-free Sway copy at `~/.local/bin/sway-seat1`
 - Install the `70-sunshine-seat.rules` udev rule for true seat1 input isolation
-- Install and configure Sway and Sunshine launch/stop scripts (Steam & Heroic)
+- Install Sway, Waybar, and Sunshine launch/stop scripts (Steam & Heroic)
+- Safely re-run even while headless Sway is already active without breaking display detection
 - Install and enable systemd user services (`sway-sunshine.service`, `sunshine-headless.service`)
 
 ## Architecture
@@ -123,11 +126,11 @@ To ensure desktop audio (e.g. YouTube, Spotify) stays on your host DAC/speakers 
 
 2. **Default Sink Restoration (`restore-default-sink.sh`)**:
    When Moonlight connects, Sunshine temporarily sets `sink-sunshine-stereo` as the system default sink.
-   `restore-default-sink.sh` runs as a prep command: it records the host's actual default sink (e.g., USB DAC) and spawns a background watcher (`sunshine-sink-restore`) via `systemd-run --user` that restores `wpctl set-default` once Sunshine switches it.
+   `restore-default-sink.sh` runs as a prep command: it remembers your real speakers/DAC (never accidentally saving `sink-sunshine-stereo` on quick reconnects) and restores your desktop audio as soon as Sunshine switches it.
 
 3. **Capture Stream Pinning (`fix-capture.sh`)**:
    Once the host default sink is switched back to the DAC, an unpinned Sunshine audio capture stream would follow the default and capture the host DAC monitor — leaking desktop audio into the stream.
-   `fix-capture.sh` (spawned by `restore-default-sink.sh` as `sunshine-capture-fix`) locates Sunshine's `source-output` and explicitly pins it to `sink-sunshine-stereo.monitor`.
+   `fix-capture.sh` watches for audio stream changes and keeps Sunshine's capture pinned to `sink-sunshine-stereo.monitor` for the entire session.
 
 4. **Optional Sink Enforcer (`keep-default-sink.sh`)**:
    A standalone utility that listens to PulseAudio server events and enforces the host's physical default sink.
@@ -142,12 +145,12 @@ To ensure desktop audio (e.g. YouTube, Spotify) stays on your host DAC/speakers 
 Scripts located in `~/.config/sway-sunshine/` handle application lifecycle:
 
 #### Heroic Games Launcher
-- **`start-heroic.sh`**: Sets `SWAYSOCK` and `PULSE_SINK`, kills any lingering instances, and launches `heroic --fullscreen` inside Sway.
-- **`stop-heroic.sh`**: Cleanly sends `SIGTERM` to `heroic` and `wineserver`, waits up to 5 seconds, and closes any remaining Sway windows.
+- **`start-heroic.sh`**: Launches `heroic --fullscreen` inside headless Sway with audio routed to the stream.
+- **`stop-heroic.sh`**: Gently closes Heroic and any Wine processes started in the headless session (leaving any desktop games untouched), closes leftover windows, and resets the stream resolution back to 1080p60.
 
 #### Steam
-- **`start-steam-game.sh`**: Shuts down any existing Steam desktop instance, cleans IPC locks (`~/.steam/steam.pid`), and launches Steam in Sway using `steam -bigpicture` or `steam -applaunch <APP_ID>`.
-- **`stop-steam-game.sh`**: Initiates `steam -shutdown` (allowing Steam Cloud sync), terminates lingering Wine/game processes, and closes dangling Sway windows.
+- **`start-steam-game.sh`**: Shuts down any existing Steam desktop instance, cleans lock files, and launches Steam in headless Sway (`-bigpicture` or `-applaunch <APP_ID>`).
+- **`stop-steam-game.sh`**: Cleanly shuts down Steam (allowing Steam Cloud sync), closes any leftover headless Wine/game windows, and resets the stream resolution back to 1080p60.
 
 #### Configuration in `apps.json`
 Entries in `~/.config/sunshine/apps.json`:
@@ -171,6 +174,15 @@ Entries in `~/.config/sunshine/apps.json`:
   ]
 }
 ```
+
+---
+
+### 4. Headless Desktop UI (Waybar + `nwg-drawer`)
+
+When you open the **Desktop** entry in Moonlight (especially from a phone or tablet without full PC keys):
+- **Floating windows by default**: New apps open as normal floating windows with draggable titlebars instead of tiling, while games still go fullscreen.
+- **Clickable top bar (`waybar`)**: Includes an **Apps** button (`nwg-drawer` app grid), workspace switcher, open-window taskbar, **Term** (terminal), **Float**, **Full**, and **Close** buttons.
+- **Shortcuts**: `Super+Enter` opens a terminal (`foot`), and `Super+D` opens or closes the app grid.
 
 ---
 
@@ -229,6 +241,8 @@ pipewire/
 
 sway-sunshine/
 ├── config                       # Headless Sway compositor configuration
+├── waybar-config.jsonc          # Waybar layout with clickable controls
+├── waybar-style.css             # Waybar dark theme styling
 ├── set-resolution.sh            # Dynamic resolution matching on connect
 ├── reset-resolution.sh          # Reverts resolution on disconnect
 ├── restore-default-sink.sh      # Restores host default sink
