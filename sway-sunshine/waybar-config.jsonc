@@ -1,0 +1,59 @@
+{
+    "layer": "top",
+    "position": "top",
+    "height": 38,
+    "spacing": 6,
+    "modules-left": [
+        "custom/apps",
+        "sway/workspaces",
+        "wlr/taskbar"
+    ],
+    "modules-right": [
+        "custom/terminal",
+        "custom/float",
+        "custom/fullscreen",
+        "custom/close",
+        "clock"
+    ],
+    "custom/apps": {
+        "format": " ⊞ Apps ",
+        "tooltip": false,
+        "on-click": "pkill -x nwg-drawer || nwg-drawer"
+    },
+    "sway/workspaces": {
+        "disable-scroll": false,
+        "all-outputs": true,
+        "format": "{name}"
+    },
+    "wlr/taskbar": {
+        "format": "{icon} {title:.18}",
+        "icon-size": 18,
+        "tooltip": false,
+        "on-click": "activate",
+        "on-click-middle": "close"
+    },
+    "custom/terminal": {
+        "format": " >_ Term ",
+        "tooltip": false,
+        "on-click": "foot"
+    },
+    "custom/float": {
+        "format": " ⧉ Float ",
+        "tooltip": false,
+        "on-click": "swaymsg floating toggle"
+    },
+    "custom/fullscreen": {
+        "format": " ⛶ Full ",
+        "tooltip": false,
+        "on-click": "swaymsg fullscreen toggle"
+    },
+    "custom/close": {
+        "format": " ✕ Close ",
+        "tooltip": false,
+        "on-click": "swaymsg kill"
+    },
+    "clock": {
+        "format": "{:%H:%M}",
+        "tooltip": false
+    }
+}

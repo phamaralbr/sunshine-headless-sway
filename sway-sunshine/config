@@ -8,8 +8,16 @@ output HEADLESS-1 resolution 1920x1080@60Hz
 output * allow_tearing yes
 output * max_render_time off
 
-# Dark background
+# Dark background and status bar
 exec swaybg -c '#1a1a2e'
+exec waybar -c ~/.config/sway-sunshine/waybar-config.jsonc -s ~/.config/sway-sunshine/waybar-style.css
+
+# Floating windows by default with draggable titlebars
+default_border normal 2
+default_floating_border normal 2
+floating_modifier Mod4 normal
+for_window [app_id=".*"] floating enable
+for_window [class=".*"] floating enable
 
 # Input isolation: disable all physical devices in the headless session
 input * events disabled
@@ -35,5 +43,6 @@ input "4617:3:libvirtualhid_Mouse_(Absolute)" accel_profile flat
 input "48879:57005:Mouse_passthrough" accel_profile flat
 input "48879:57005:Mouse_passthrough_(absolute)" accel_profile flat
 
-# Keybinding to launch a terminal (useful for debugging)
+# Keybindings (useful for debugging / keyboard use)
 bindsym Mod4+Return exec foot
+bindsym Mod4+d exec pkill -x nwg-drawer || nwg-drawer
