@@ -85,13 +85,24 @@ fi
 echo "Using Sunshine at: $SUNSHINE_PATH"
 
 # Detect Wayland display for the headless session
-MAIN_WAYLAND=$(ls /run/user/$(id -u)/wayland-* 2>/dev/null | grep -v lock | sort | tail -1 | xargs basename)
-if [ -z "$MAIN_WAYLAND" ] || [ "$MAIN_WAYLAND" = "wayland-0" ]; then
-    HEADLESS_DISPLAY="wayland-1"
-else
-    HEADLESS_DISPLAY="wayland-$((${MAIN_WAYLAND##wayland-} + 1))"
+# Reuse existing headless display if sway-sunshine is already running
+EXISTING_HEADLESS=""
+if systemctl --user is-active --quiet sway-sunshine.service && [ -f "$SYSTEMD_DIR/sunshine-headless.service" ]; then
+    EXISTING_HEADLESS=$(sed -n 's/^Environment=WAYLAND_DISPLAY=//p' "$SYSTEMD_DIR/sunshine-headless.service" | head -1 || true)
 fi
-echo "Main display: ${MAIN_WAYLAND:-wayland-0}, headless will be: $HEADLESS_DISPLAY"
+
+if [ -n "$EXISTING_HEADLESS" ]; then
+    HEADLESS_DISPLAY="$EXISTING_HEADLESS"
+    echo "Reusing existing headless display: $HEADLESS_DISPLAY"
+else
+    MAIN_WAYLAND=$(ls /run/user/$(id -u)/wayland-* 2>/dev/null | grep -v '\.lock$' | sort -V | tail -1 | xargs -r basename || true)
+    if [ -z "$MAIN_WAYLAND" ] || [ "$MAIN_WAYLAND" = "wayland-0" ]; then
+        HEADLESS_DISPLAY="wayland-1"
+    else
+        HEADLESS_DISPLAY="wayland-$((${MAIN_WAYLAND##wayland-} + 1))"
+    fi
+    echo "Main display: ${MAIN_WAYLAND:-wayland-0}, headless will be: $HEADLESS_DISPLAY"
+fi
 
 USER_ID=$(id -u)
 
@@ -121,6 +132,11 @@ echo "Installing config files..."
 # Sway config and scripts
 mkdir -p "$SWAY_CONFIG_DIR"
 cp "$SCRIPT_DIR/sway-sunshine/config" "$SWAY_CONFIG_DIR/config"
+for cfg in waybar-config.jsonc waybar-style.css; do
+    if [ -f "$SCRIPT_DIR/sway-sunshine/$cfg" ]; then
+        cp "$SCRIPT_DIR/sway-sunshine/$cfg" "$SWAY_CONFIG_DIR/$cfg"
+    fi
+done
 
 for script in set-resolution.sh reset-resolution.sh restore-default-sink.sh fix-capture.sh keep-default-sink.sh start-heroic.sh stop-heroic.sh start-steam-game.sh stop-steam-game.sh; do
     if [ -f "$SCRIPT_DIR/sway-sunshine/$script" ]; then
