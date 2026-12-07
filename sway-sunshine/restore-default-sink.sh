@@ -4,12 +4,20 @@
 # Uses systemd-run to spawn a detached watcher that survives prep-cmd cleanup.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+STATE_FILE="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/sunshine-host-default-sink"
+SUNSHINE_SINK="sink-sunshine-stereo"
 
-# Get the current default sink ID from wpctl
-# Format: " │  *   44. Komplete Audio 2 ..."
-SINK_ID=$(wpctl status 2>/dev/null | grep -A20 'Sinks:' | grep '\*' | head -1 | grep -oE '[0-9]+' | head -1)
+# Determine the host's physical default sink (never record sink-sunshine-stereo)
+HOST_SINK=$(pactl get-default-sink 2>/dev/null)
+if [ -n "$HOST_SINK" ] && [ "$HOST_SINK" != "$SUNSHINE_SINK" ]; then
+    printf '%s\n' "$HOST_SINK" > "$STATE_FILE"
+elif [ -f "$STATE_FILE" ]; then
+    HOST_SINK=$(cat "$STATE_FILE" 2>/dev/null)
+else
+    HOST_SINK=$(pactl list short sinks 2>/dev/null | awk -v s="$SUNSHINE_SINK" '$2 != s {print $2; exit}')
+fi
 
-if [ -z "$SINK_ID" ]; then
+if [ -z "$HOST_SINK" ] || [ "$HOST_SINK" = "$SUNSHINE_SINK" ]; then
     exit 0
 fi
 
@@ -19,7 +27,17 @@ systemctl --user reset-failed sunshine-sink-restore 2>/dev/null
 
 # Launch a detached watcher via systemd-run (survives prep-cmd cleanup)
 systemd-run --user --no-block --unit=sunshine-sink-restore \
-    bash -c 'for i in $(seq 1 30); do sleep 1; CUR=$(wpctl status 2>/dev/null | grep -A20 "Sinks:" | grep "\*" | head -1 | grep -oE "[0-9]+" | head -1); if [ "$CUR" != "'"$SINK_ID"'" ] && [ -n "$CUR" ]; then wpctl set-default '"$SINK_ID"'; exit 0; fi; done'
+    bash -c '
+        HOST_SINK="$1"
+        for _ in $(seq 1 30); do
+            sleep 1
+            CUR=$(pactl get-default-sink 2>/dev/null)
+            if [ -n "$CUR" ] && [ "$CUR" != "$HOST_SINK" ]; then
+                pactl set-default-sink "$HOST_SINK" 2>/dev/null
+                exit 0
+            fi
+        done
+    ' _ "$HOST_SINK"
 
 # Keep Sunshine's capture on its own sink's monitor
 systemctl --user stop sunshine-capture-fix 2>/dev/null
