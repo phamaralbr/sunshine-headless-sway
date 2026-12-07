@@ -50,8 +50,7 @@
           "do": "/home/YOUR_USER/.config/sway-sunshine/set-resolution.sh",
           "undo": "/home/YOUR_USER/.config/sway-sunshine/stop-steam-game.sh"
         }
-      ],
-      "image-path": "steam.png"
+      ]
     },
     {
       "name": "Steam",
@@ -68,8 +67,7 @@
           "do": "/home/YOUR_USER/.config/sway-sunshine/set-resolution.sh",
           "undo": "/home/YOUR_USER/.config/sway-sunshine/stop-steam-game.sh"
         }
-      ],
-      "image-path": "steam.png"
+      ]
     }
   ]
 }
